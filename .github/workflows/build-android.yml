@@ -1,0 +1,62 @@
+name: Build PortuBridge APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout PortuBridge
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+
+      - name: Fetch pinned llama.cpp Android runtime
+        run: |
+          mkdir -p third_party
+          git clone https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
+          git -C third_party/llama.cpp checkout e14727229fb6b5abacc03f2e4d77e02a3f30b861
+          git -C third_party/llama.cpp submodule update --init --recursive
+
+      - name: Assemble Android project
+        run: |
+          mkdir -p android
+          cp -a third_party/llama.cpp/examples/llama.android/. android/
+          cp -a android-overlay/. android/
+          chmod +x android/gradlew
+
+      - name: Build installable debug APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          mkdir -p ../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/PortuBridge-debug.apk
+          unzip -l ../dist/PortuBridge-debug.apk | grep "lib/arm64-v8a/libai-chat.so"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PortuBridge-debug-apk
+          path: dist/PortuBridge-debug.apk
+          if-no-files-found: error
+          retention-days: 30
