@@ -1,4 +1,4 @@
-name: Build PortuBridge APK
+name: Build GitHub翻译 APK
 
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - name: Checkout PortuBridge
+      - name: Checkout GitHub翻译
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -33,12 +33,10 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
 
-      - name: Fetch pinned llama.cpp Android runtime
+      - name: Fetch Android project template
         run: |
           mkdir -p third_party
-          git clone https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
-          git -C third_party/llama.cpp checkout e14727229fb6b5abacc03f2e4d77e02a3f30b861
-          git -C third_party/llama.cpp submodule update --init --recursive
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
 
       - name: Assemble Android project
         run: |
@@ -52,13 +50,13 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace :app:assembleDebug
           mkdir -p ../dist
-          cp app/build/outputs/apk/debug/app-debug.apk ../dist/PortuBridge-debug.apk
-          unzip -l ../dist/PortuBridge-debug.apk | grep "lib/arm64-v8a/libai-chat.so"
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/GitHubTranslate-debug.apk
+          test -s ../dist/GitHubTranslate-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PortuBridge-debug-apk
-          path: dist/PortuBridge-debug.apk
+          name: GitHubTranslate-debug-apk
+          path: dist/GitHubTranslate-debug.apk
           if-no-files-found: error
           retention-days: 30
