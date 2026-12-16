@@ -5,10 +5,10 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="18dp">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="葡桥 · PortuBridge 轻量版" android:textColor="#14243A"
+            android:text="GitHub翻译" android:textColor="#14243A"
             android:textSize="25sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="5dp" android:text="多语言联网翻译 · 系统语音输入与播报"
+            android:layout_marginTop="5dp" android:text="多语言翻译 · 语音输入与播报"
             android:textColor="#52657A" android:textSize="14sp" />
         <TextView android:id="@+id/modelStatus" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="16dp"
