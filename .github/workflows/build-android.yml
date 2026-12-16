@@ -58,7 +58,7 @@ jobs:
           count = s.count("mavenCentral()")
           if count < 2:
               raise SystemExit(f"Expected at least 2 mavenCentral() repositories, found {count}")
-          s = s.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+          s = s.replace("mavenCentral()", mirror + "\n        mavenCentral()")
           p.write_text(s)
           print(f"Added Maven Central mirror before {count} central repositories.")
           PY
