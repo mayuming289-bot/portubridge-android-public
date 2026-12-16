@@ -1,169 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="#F5F7FA">
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="18dp">
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="葡桥 · PortuBridge"
-            android:textColor="#14243A"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="中文、巴西葡萄牙语、欧洲葡萄牙语"
-            android:textColor="#52657A"
-            android:textSize="14sp" />
-        <TextView
-            android:id="@+id/modelStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:padding="12dp"
-            android:background="#E7EEF7"
-            android:text="正在初始化本地翻译引擎…"
-            android:textColor="#1D3553"
-            android:textSize="14sp" />
-        <ProgressBar
-            android:id="@+id/progressBar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="8dp"
-            android:layout_marginTop="8dp"
-            android:indeterminate="false"
-            android:max="100"
-            android:progress="0"
-            android:visibility="gone" />
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="语言方向"
-            android:textColor="#14243A"
-            android:textStyle="bold"
-            android:textSize="15sp" />
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="4dp">
-            <Spinner
-                android:id="@+id/sourceSpinner"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="1" />
-            <TextView
-                android:layout_width="36dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="→"
-                android:textColor="#356DAA"
-                android:textSize="22sp" />
-            <Spinner
-                android:id="@+id/targetSpinner"
-                android:layout_width="0dp"
-                android:layout_height="52dp"
-                android:layout_weight="1" />
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#F5F7FA">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="18dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="葡桥 · PortuBridge 轻量版" android:textColor="#14243A"
+            android:textSize="25sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:text="多语言联网翻译 · 系统语音输入与播报"
+            android:textColor="#52657A" android:textSize="14sp" />
+        <TextView android:id="@+id/modelStatus" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:padding="12dp" android:background="#E7EEF7"
+            android:text="轻量联网模式：无需下载大型翻译模型。"
+            android:textColor="#1D3553" android:textSize="14sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:text="翻译语言方向"
+            android:textColor="#14243A" android:textStyle="bold" android:textSize="15sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="4dp">
+            <Spinner android:id="@+id/sourceSpinner" android:layout_width="0dp"
+                android:layout_height="52dp" android:layout_weight="1" />
+            <TextView android:layout_width="30dp" android:layout_height="match_parent"
+                android:gravity="center" android:text="→" android:textColor="#356DAA" android:textSize="22sp" />
+            <Spinner android:id="@+id/targetSpinner" android:layout_width="0dp"
+                android:layout_height="52dp" android:layout_weight="1" />
         </LinearLayout>
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="输入原文"
-            android:textColor="#14243A"
-            android:textStyle="bold"
-            android:textSize="15sp" />
-        <EditText
-            android:id="@+id/sourceInput"
-            android:layout_width="match_parent"
-            android:layout_height="150dp"
-            android:layout_marginTop="6dp"
-            android:background="#FFFFFF"
-            android:gravity="top|start"
-            android:hint="在这里输入要翻译的内容…"
-            android:inputType="textMultiLine|textCapSentences"
-            android:maxLength="5000"
-            android:padding="12dp"
-            android:textColor="#15263B"
-            android:textColorHint="#8191A5"
-            android:textSize="16sp" />
-        <Button
-            android:id="@+id/translateButton"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:enabled="false"
-            android:text="翻译"
-            android:textAllCaps="false" />
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="翻译结果"
-            android:textColor="#14243A"
-            android:textStyle="bold"
-            android:textSize="15sp" />
-        <TextView
-            android:id="@+id/outputText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="110dp"
-            android:layout_marginTop="6dp"
-            android:background="#FFFFFF"
-            android:padding="12dp"
-            android:text="翻译结果将在这里显示。"
-            android:textColor="#15263B"
-            android:textIsSelectable="true"
-            android:textSize="16sp" />
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="end"
-            android:layout_marginTop="6dp">
-            <Button
-                android:id="@+id/copyButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="复制结果"
-                android:textAllCaps="false" />
-            <Button
-                android:id="@+id/clearButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:text="清空"
-                android:textAllCaps="false" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="输入原文"
+            android:textColor="#14243A" android:textStyle="bold" android:textSize="15sp" />
+        <EditText android:id="@+id/sourceInput" android:layout_width="match_parent"
+            android:layout_height="140dp" android:layout_marginTop="6dp"
+            android:background="#FFFFFF" android:gravity="top|start"
+            android:hint="输入文字，或使用语音输入…" android:inputType="textMultiLine|textCapSentences"
+            android:maxLength="5000" android:padding="12dp" android:textColor="#15263B"
+            android:textColorHint="#8191A5" android:textSize="16sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="8dp">
+            <Button android:id="@+id/listenButton" android:layout_width="0dp"
+                android:layout_height="48dp" android:layout_weight="1"
+                android:text="语音输入" android:textAllCaps="false" />
+            <Button android:id="@+id/translateButton" android:layout_width="0dp"
+                android:layout_height="48dp" android:layout_marginStart="8dp"
+                android:layout_weight="1" android:text="开始翻译" android:textAllCaps="false" />
         </LinearLayout>
-        <Button
-            android:id="@+id/downloadButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="下载翻译模型（约 2.5GB）"
-            android:textAllCaps="false" />
-        <Button
-            android:id="@+id/pickButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="选择手机中的 GGUF 模型文件"
-            android:textAllCaps="false" />
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="首次下载模型需要网络和约 4GB 可用空间。模型加载完成后，可在断网状态下翻译。"
-            android:textColor="#697A8E"
-            android:textSize="12sp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="18dp" android:text="翻译结果"
+            android:textColor="#14243A" android:textStyle="bold" android:textSize="15sp" />
+        <TextView android:id="@+id/outputText" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="110dp"
+            android:layout_marginTop="6dp" android:background="#FFFFFF" android:padding="12dp"
+            android:text="翻译结果将在这里显示。" android:textColor="#15263B"
+            android:textIsSelectable="true" android:textSize="16sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="end" android:layout_marginTop="6dp">
+            <Button android:id="@+id/speakButton" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="朗读译文" android:textAllCaps="false" />
+            <Button android:id="@+id/copyButton" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                android:text="复制结果" android:textAllCaps="false" />
+            <Button android:id="@+id/clearButton" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                android:text="清空" android:textAllCaps="false" />
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="轻量说明：不内置大型 AI 模型；联网翻译需要网络。语音识别和朗读由手机系统提供。拍照 OCR 将在后续轻量模块中加入。"
+            android:textColor="#697A8E" android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
