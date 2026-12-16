@@ -23,6 +23,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -45,10 +48,41 @@ jobs:
           cp -a android-overlay/. android/
           chmod +x android/gradlew
 
+      - name: Configure Maven Central mirror fallback
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/settings.gradle.kts")
+          s = p.read_text()
+          mirror = 'maven { url = uri("https://maven.aliyun.com/repository/central") }'
+          count = s.count("mavenCentral()")
+          if count < 2:
+              raise SystemExit(f"Expected at least 2 mavenCentral() repositories, found {count}")
+          s = s.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+          p.write_text(s)
+          print(f"Added Maven Central mirror before {count} central repositories.")
+          PY
+
       - name: Build installable debug APK
         working-directory: android
         run: |
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          success=0
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt of 3"
+            if ./gradlew --no-daemon --stacktrace :app:assembleDebug; then
+              success=1
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              wait_seconds=$((attempt * 30))
+              echo "Build failed; waiting ${wait_seconds}s before retry."
+              sleep "$wait_seconds"
+            fi
+          done
+          if [ "$success" -ne 1 ]; then
+            echo "Gradle build failed after 3 attempts."
+            exit 1
+          fi
           mkdir -p ../dist
           cp app/build/outputs/apk/debug/app-debug.apk ../dist/GitHubTranslate-debug.apk
           test -s ../dist/GitHubTranslate-debug.apk
