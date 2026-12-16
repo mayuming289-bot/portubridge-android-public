@@ -3,397 +3,181 @@ package com.example.llama
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
-import android.view.View
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.arm.aichat.AiChat
-import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
+import java.net.URLEncoder
 import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var sourceSpinner: Spinner
     private lateinit var targetSpinner: Spinner
     private lateinit var sourceInput: EditText
     private lateinit var outputText: TextView
-    private lateinit var modelStatus: TextView
-    private lateinit var progressBar: ProgressBar
+    private lateinit var statusText: TextView
     private lateinit var translateButton: Button
-    private lateinit var downloadButton: Button
-    private lateinit var pickButton: Button
-    private lateinit var engine: InferenceEngine
+    private var tts: TextToSpeech? = null
 
-    private var engineReady = false
-    private var modelReady = false
-    private var activeJob: Job? = null
-
+    private data class Language(val label: String, val code: String, val locale: String)
     private val languages = listOf(
-        "中文（简体）",
-        "葡萄牙语（巴西，pt-BR）",
-        "葡萄牙语（欧洲，pt-PT）"
+        Language("中文（简体）", "zh-CN", "zh-CN"),
+        Language("中文（繁体）", "zh-TW", "zh-TW"),
+        Language("英语", "en", "en-US"),
+        Language("巴西葡萄牙语", "pt-BR", "pt-BR"),
+        Language("欧洲葡萄牙语", "pt-PT", "pt-PT"),
+        Language("西班牙语", "es", "es-ES"),
+        Language("法语", "fr", "fr-FR"),
+        Language("德语", "de", "de-DE"),
+        Language("意大利语", "it", "it-IT"),
+        Language("日语", "ja", "ja-JP"),
+        Language("韩语", "ko", "ko-KR"),
+        Language("俄语", "ru", "ru-RU"),
+        Language("阿拉伯语", "ar", "ar-SA"),
+        Language("印地语", "hi", "hi-IN"),
+        Language("泰语", "th", "th-TH"),
+        Language("越南语", "vi", "vi-VN"),
+        Language("印尼语", "id", "id-ID"),
+        Language("土耳其语", "tr", "tr-TR"),
+        Language("荷兰语", "nl", "nl-NL"),
+        Language("波兰语", "pl", "pl-PL")
     )
 
-    private val modelFileName = "qwen3-4b-instruct-2507-q4_K_M.gguf"
-    private val modelUrl =
-        "https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/resolve/main/qwen3-4b-instruct-2507-q4_K_M.gguf"
-    private val expectedSha256 =
-        "85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9"
-
-    private val openModel = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { importAndLoadModel(it) }
+    private val speechResult = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) sourceInput.setText(spoken)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-
         sourceSpinner = findViewById(R.id.sourceSpinner)
         targetSpinner = findViewById(R.id.targetSpinner)
         sourceInput = findViewById(R.id.sourceInput)
         outputText = findViewById(R.id.outputText)
-        modelStatus = findViewById(R.id.modelStatus)
-        progressBar = findViewById(R.id.progressBar)
+        statusText = findViewById(R.id.modelStatus)
         translateButton = findViewById(R.id.translateButton)
-        downloadButton = findViewById(R.id.downloadButton)
-        pickButton = findViewById(R.id.pickButton)
-
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, languages).also {
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, languages.map { it.label }).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         sourceSpinner.adapter = adapter
         targetSpinner.adapter = adapter
         sourceSpinner.setSelection(0)
-        targetSpinner.setSelection(1)
-
-        translateButton.setOnClickListener { translateText() }
-        downloadButton.setOnClickListener { downloadAndLoadModel() }
-        pickButton.setOnClickListener { openModel.launch(arrayOf("*/*")) }
+        targetSpinner.setSelection(3)
+        translateButton.setOnClickListener { translate() }
+        findViewById<Button>(R.id.listenButton).setOnClickListener { startSpeechInput() }
+        findViewById<Button>(R.id.speakButton).setOnClickListener { speakTranslation() }
         findViewById<Button>(R.id.copyButton).setOnClickListener { copyResult() }
         findViewById<Button>(R.id.clearButton).setOnClickListener {
             sourceInput.text.clear()
-            outputText.text = ""
+            outputText.text = "翻译结果将在这里显示。"
         }
-
-        initializeEngine()
+        tts = TextToSpeech(this, this)
+        statusText.text = "轻量联网模式：无需下载大型翻译模型。"
     }
 
-    private fun initializeEngine() {
+    private fun translate() {
+        val text = sourceInput.text.toString().trim()
+        if (text.isEmpty()) { toast("请先输入要翻译的内容。"); return }
+        val source = languages[sourceSpinner.selectedItemPosition]
+        val target = languages[targetSpinner.selectedItemPosition]
+        if (source.code == target.code) { toast("源语言和目标语言不能相同。"); return }
+        translateButton.isEnabled = false
+        statusText.text = "正在联网翻译…"
+        outputText.text = ""
         lifecycleScope.launch {
             try {
-                engine = withContext(Dispatchers.IO) {
-                    AiChat.getInferenceEngine(applicationContext)
-                }
-                engine.state.collect { state ->
-                    when (state) {
-                        is InferenceEngine.State.Initialized -> {
-                            engineReady = true
-                            setStatus("本地推理引擎已就绪。下载模型或选择已有 GGUF 文件即可开始。")
-                            updateButtons()
-                        }
-                        is InferenceEngine.State.Initializing -> {
-                            setStatus("正在初始化本地推理引擎…")
-                        }
-                        is InferenceEngine.State.LoadingModel -> {
-                            setStatus("正在加载翻译模型，请稍候…")
-                        }
-                        is InferenceEngine.State.ModelReady -> {
-                            engineReady = true
-                            modelReady = true
-                            setStatus("翻译模型已加载。现在可以离线翻译。")
-                            updateButtons()
-                        }
-                        is InferenceEngine.State.Error -> {
-                            modelReady = false
-                            setStatus("引擎错误：" + (state.exception.message ?: "未知错误"))
-                            updateButtons()
-                        }
-                        else -> Unit
-                    }
-                }
+                val translated = withContext(Dispatchers.IO) { requestTranslation(text, source.code, target.code) }
+                outputText.text = translated
+                statusText.text = "翻译完成（在线服务）。"
             } catch (e: Exception) {
-                setStatus("初始化失败：" + (e.message ?: e.javaClass.simpleName))
-            }
+                statusText.text = "翻译失败：" + (e.message ?: "请检查网络后重试")
+            } finally { translateButton.isEnabled = true }
         }
     }
 
-    private fun downloadAndLoadModel() {
-        if (!engineReady) {
-            toast("本地引擎还在初始化，请稍候。")
-            return
+    private fun requestTranslation(text: String, source: String, target: String): String {
+        val query = URLEncoder.encode(text, "UTF-8")
+        val pair = URLEncoder.encode("$source|$target", "UTF-8")
+        val connection = (URL("https://api.mymemory.translated.net/get?q=$query&langpair=$pair").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", "PortuBridge-Android/2.0")
         }
-        activeJob?.cancel()
-        activeJob = lifecycleScope.launch {
-            setBusy(true)
-            progressBar.visibility = View.VISIBLE
-            progressBar.isIndeterminate = true
-            try {
-                setStatus("正在连接模型下载站点…首次下载约 2.5GB，请连接稳定的 Wi-Fi。")
-                val file = downloadModel()
-                setStatus("模型下载并校验完成，正在加载…")
-                loadModel(file)
-            } catch (e: Exception) {
-                setStatus("模型下载或加载失败：" + (e.message ?: e.javaClass.simpleName))
-                toast("操作失败：" + (e.message ?: "请重试"))
-            } finally {
-                progressBar.visibility = View.GONE
-                setBusy(false)
-            }
-        }
-    }
-
-    private suspend fun downloadModel(): File = withContext(Dispatchers.IO) {
-        val directory = File(filesDir, "models").apply { mkdirs() }
-        val destination = File(directory, modelFileName)
-        if (destination.exists() && destination.length() == 2497280480L) {
-            setStatus("发现已下载模型，正在校验文件…")
-            if (sha256(destination).equals(expectedSha256, ignoreCase = true)) {
-                return@withContext destination
-            }
-            destination.delete()
-        }
-
-        val partial = File(directory, "$modelFileName.part")
-        partial.delete()
-        val connection = (URL(modelUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 120_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "PortuBridge-Android/1.0")
-        }
-
         try {
-            connection.connect()
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("下载服务器返回 HTTP $code")
-            val total = connection.contentLengthLong
-            var downloaded = 0L
-            var lastUpdate = 0L
-            connection.inputStream.use { input ->
-                FileOutputStream(partial).buffered(1024 * 1024).use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        val now = System.currentTimeMillis()
-                        if (now - lastUpdate > 500) {
-                            lastUpdate = now
-                            val percent = if (total > 0) {
-                                ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                            } else 0
-                            withContext(Dispatchers.Main) {
-                                progressBar.isIndeterminate = total <= 0
-                                progressBar.progress = percent
-                                val mb = downloaded / 1024 / 1024
-                                val totalMb = if (total > 0) total / 1024 / 1024 else 0
-                                setStatus(
-                                    if (totalMb > 0) "正在下载模型：$mb / $totalMb MB（$percent%）"
-                                    else "正在下载模型：已下载 $mb MB"
-                                )
-                            }
-                        }
-                    }
-                }
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (code !in 200..299) throw IllegalStateException("在线服务 HTTP $code")
+            val json = JSONObject(body)
+            if (json.optInt("responseStatus", 200) != 200) {
+                throw IllegalStateException(json.optString("responseDetails", "在线翻译服务暂不可用"))
             }
-            if (downloaded != 2497280480L) {
-                throw IOException("下载文件大小异常（$downloaded 字节），请检查网络后重试。")
-            }
-            withContext(Dispatchers.Main) {
-                progressBar.isIndeterminate = true
-                setStatus("下载完成，正在校验模型文件的 SHA-256…")
-            }
-            val actualHash = sha256(partial)
-            if (!actualHash.equals(expectedSha256, ignoreCase = true)) {
-                partial.delete()
-                throw IOException("模型 SHA-256 校验失败，文件已删除，请重新下载。")
-            }
-            if (destination.exists()) destination.delete()
-            if (!partial.renameTo(destination)) {
-                partial.copyTo(destination, overwrite = true)
-                partial.delete()
-            }
-            destination
-        } finally {
-            connection.disconnect()
-        }
+            val result = json.optJSONObject("responseData")?.optString("translatedText").orEmpty()
+            if (result.isBlank()) throw IllegalStateException("服务没有返回译文")
+            return result
+        } finally { connection.disconnect() }
     }
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered(1024 * 1024).use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
+    private fun startSpeechInput() {
+        val language = languages[sourceSpinner.selectedItemPosition]
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.locale)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.locale)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "请开始说话")
         }
-        return digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+        try { speechResult.launch(intent) } catch (_: Exception) { toast("手机没有可用的语音识别服务。") }
     }
 
-    private fun importAndLoadModel(uri: Uri) {
-        if (!engineReady) {
-            toast("本地引擎还在初始化，请稍候。")
+    private fun speakTranslation() {
+        val text = outputText.text.toString()
+        if (text.isBlank() || text == "翻译结果将在这里显示。") { toast("请先翻译一段文字。"); return }
+        val locale = Locale.forLanguageTag(languages[targetSpinner.selectedItemPosition].locale)
+        val result = tts?.setLanguage(locale)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            toast("手机语音引擎暂不支持该语言，请安装对应语音数据。")
             return
         }
-        activeJob?.cancel()
-        activeJob = lifecycleScope.launch {
-            setBusy(true)
-            try {
-                setStatus("正在导入模型文件…")
-                val model = withContext(Dispatchers.IO) {
-                    val directory = File(filesDir, "models").apply { mkdirs() }
-                    val destination = File(directory, "imported-model.gguf")
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(destination).use { output -> input.copyTo(output) }
-                    } ?: throw IOException("无法读取所选文件")
-                    destination
-                }
-                loadModel(model)
-            } catch (e: Exception) {
-                setStatus("导入或加载失败：" + (e.message ?: e.javaClass.simpleName))
-                toast("模型导入失败")
-            } finally {
-                setBusy(false)
-            }
-        }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "portubridge-result")
     }
 
-    private suspend fun loadModel(file: File) {
-        withContext(Dispatchers.Main) {
-            setStatus("正在加载模型。首次加载可能需要一两分钟…")
-        }
-        engine.loadModel(file.absolutePath)
-        engine.setSystemPrompt(
-            "You are PortuBridge, a professional Chinese-Portuguese translation engine. " +
-                "Translate faithfully and naturally. Preserve names, numbers, punctuation, lists, and formatting. " +
-                "Never add explanations, commentary, labels, or quotation marks. " +
-                "Do not reveal reasoning or produce a thinking trace. Return only the translated text."
-        )
-        modelReady = true
-        withContext(Dispatchers.Main) {
-            setStatus("翻译模型已加载。现在可以离线翻译。")
-            updateButtons()
-        }
-    }
-
-    private fun translateText() {
-        if (!modelReady) {
-            toast("请先下载或导入并加载翻译模型。")
-            return
-        }
-        val text = sourceInput.text.toString().trim()
-        if (text.isEmpty()) {
-            toast("请先输入要翻译的内容。")
-            return
-        }
-        val sourceIndex = sourceSpinner.selectedItemPosition
-        val targetIndex = targetSpinner.selectedItemPosition
-        if (sourceIndex == targetIndex) {
-            toast("源语言和目标语言不能相同。")
-            return
-        }
-
-        val source = languageDescription(sourceIndex)
-        val target = languageDescription(targetIndex)
-        val prompt = """
-            Translate the following text.
-            Source language: $source
-            Target language: $target
-            Requirements:
-            - Use the specified Portuguese regional variety exactly when Portuguese is the target.
-            - For Brazilian Portuguese (pt-BR), use natural standard usage in Brazil; do not use Portugal-specific vocabulary or spelling.
-            - For European Portuguese (pt-PT), use natural standard usage in Portugal; do not use Brazilian-specific vocabulary or spelling.
-            - If translating into Simplified Chinese, use natural Simplified Chinese.
-            - Preserve meaning, tone, names, dates, numbers and line breaks.
-            - Output only the translation, with no explanation or analysis.
-
-            Text to translate:
-            $text
-        """.trimIndent()
-
-        activeJob?.cancel()
-        activeJob = lifecycleScope.launch {
-            translateButton.isEnabled = false
-            outputText.text = ""
-            setStatus("正在本机翻译…请稍候。")
-            try {
-                withContext(Dispatchers.Default) {
-                    engine.sendUserPrompt(prompt, predictLength = 768).collect { token ->
-                        withContext(Dispatchers.Main) { outputText.append(token) }
-                    }
-                }
-                setStatus("翻译完成。文本只在本机处理。")
-            } catch (e: Exception) {
-                setStatus("翻译失败：" + (e.message ?: e.javaClass.simpleName))
-            } finally {
-                translateButton.isEnabled = modelReady
-            }
-        }
-    }
-
-    private fun languageDescription(index: Int): String = when (index) {
-        0 -> "Simplified Chinese (zh-CN)"
-        1 -> "Brazilian Portuguese (pt-BR), the standard variety used in Brazil"
-        else -> "European Portuguese (pt-PT), the standard variety used in Portugal"
+    override fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) statusText.text = "系统语音播报不可用，请检查手机 TTS 设置。"
     }
 
     private fun copyResult() {
         val result = outputText.text.toString()
-        if (result.isBlank() || result == "翻译结果将在这里显示。") {
-            toast("目前没有可复制的翻译结果。")
-            return
-        }
+        if (result.isBlank() || result == "翻译结果将在这里显示。") { toast("目前没有可复制的翻译结果。"); return }
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("PortuBridge translation", result))
         toast("翻译结果已复制。")
     }
 
-    private fun updateButtons() {
-        translateButton.isEnabled = modelReady
-        downloadButton.isEnabled = engineReady && !modelReady
-        pickButton.isEnabled = engineReady && !modelReady
-    }
-
-    private fun setBusy(busy: Boolean) {
-        downloadButton.isEnabled = !busy && engineReady && !modelReady
-        pickButton.isEnabled = !busy && engineReady && !modelReady
-        translateButton.isEnabled = !busy && modelReady
-    }
-
-    private fun setStatus(message: String) {
-        runOnUiThread { modelStatus.text = message }
-    }
-
-    private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-    }
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onDestroy() {
-        activeJob?.cancel()
-        if (::engine.isInitialized) runCatching { engine.destroy() }
+        tts?.stop()
+        tts?.shutdown()
         super.onDestroy()
     }
 }
