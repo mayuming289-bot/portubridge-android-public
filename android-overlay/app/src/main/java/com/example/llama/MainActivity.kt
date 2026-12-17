@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var conversationMode = false
     private var conversationSource = 0
     private var conversationTarget = 3
+    private var aiEndpoint: String = ""
 
     private data class Language(val label: String, val code: String, val locale: String)
     private val languages = listOf(
@@ -80,6 +81,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        aiEndpoint = getSharedPreferences("github_translate", MODE_PRIVATE).getString("ai_endpoint", "").orEmpty()
+        findViewById<Button>(R.id.navHome).setOnClickListener { showPage(R.id.pageHome) }
+        findViewById<Button>(R.id.navText).setOnClickListener { showPage(R.id.pageText) }
+        findViewById<Button>(R.id.navConversation).setOnClickListener { showPage(R.id.pageConversation) }
+        findViewById<Button>(R.id.navPhoto).setOnClickListener { showPage(R.id.pagePhoto) }
+        findViewById<Button>(R.id.aiSettingsButton).setOnClickListener { configureAiEndpoint() }
         sourceSpinner = findViewById(R.id.sourceSpinner)
         targetSpinner = findViewById(R.id.targetSpinner)
         sourceInput = findViewById(R.id.sourceInput)
@@ -115,7 +122,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             conversationMode = false; statusText.text = "已退出对话翻译模式。"
         }
         tts = TextToSpeech(this, this)
-        statusText.text = "轻量联网模式：无需下载大型翻译模型。"
+        statusText.text = if (aiEndpoint.isBlank()) "轻量模式 · AI云端接口尚未配置" else "AI云端接口已配置 · 在线翻译"
+        showPage(R.id.pageHome)
     }
 
     private fun translate() {
@@ -129,13 +137,72 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         outputText.text = ""
         lifecycleScope.launch {
             try {
-                val translated = withContext(Dispatchers.IO) { requestTranslation(text, source.code, target.code) }
+                val translated = withContext(Dispatchers.IO) { translateText(text, source.code, target.code, "text") }
                 outputText.text = translated
                 statusText.text = "翻译完成（在线服务）。"
             } catch (e: Exception) {
                 statusText.text = "翻译失败：" + (e.message ?: "请检查网络后重试")
             } finally { translateButton.isEnabled = true }
         }
+    }
+
+
+    private fun showPage(pageId: Int) {
+        val pages = listOf(R.id.pageHome, R.id.pageText, R.id.pageConversation, R.id.pagePhoto)
+        pages.forEach { findViewById<android.view.View>(it).visibility = if (it == pageId) android.view.View.VISIBLE else android.view.View.GONE }
+        findViewById<Button>(R.id.navHome).isSelected = pageId == R.id.pageHome
+        findViewById<Button>(R.id.navText).isSelected = pageId == R.id.pageText
+        findViewById<Button>(R.id.navConversation).isSelected = pageId == R.id.pageConversation
+        findViewById<Button>(R.id.navPhoto).isSelected = pageId == R.id.pagePhoto
+    }
+
+    private fun configureAiEndpoint() {
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            hint = "https://你的安全AI接口地址/translate"
+            setText(aiEndpoint)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("配置云端 AI")
+            .setMessage("填写你自己的安全代理接口地址。AI 服务密钥应保存在服务器端，不要填写或嵌入 APK。接口接收 text、source、target、mode，返回 translation。")
+            .setView(input)
+            .setNegativeButton("取消", null)
+            .setNeutralButton("清除") { _, _ ->
+                aiEndpoint = ""
+                getSharedPreferences("github_translate", MODE_PRIVATE).edit().remove("ai_endpoint").apply()
+                statusText.text = "AI接口未配置，使用基础在线翻译。"
+            }
+            .setPositiveButton("保存") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.startsWith("https://")) {
+                    aiEndpoint = value
+                    getSharedPreferences("github_translate", MODE_PRIVATE).edit().putString("ai_endpoint", value).apply()
+                    statusText.text = "AI云端接口已保存。"
+                } else toast("请填写有效的 HTTPS 接口地址。")
+            }.show()
+    }
+
+    private fun translateText(text: String, source: String, target: String, mode: String): String {
+        if (aiEndpoint.isBlank()) return requestTranslation(text, source, target)
+        val connection = (URL(aiEndpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 12000
+            readTimeout = 30000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            val payload = JSONObject().put("text", text).put("source", source)
+                .put("target", target).put("mode", mode).toString()
+            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (code !in 200..299) throw IllegalStateException("AI接口 HTTP $code")
+            val result = JSONObject(body).optString("translation")
+            if (result.isBlank()) throw IllegalStateException("AI接口没有返回 translation 字段")
+            return result
+        } finally { connection.disconnect() }
     }
 
     private fun requestTranslation(text: String, source: String, target: String): String {
@@ -191,7 +258,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             chinese.process(image).addOnSuccessListener { chineseResult ->
                 val text = chineseResult.text.ifBlank { latinResult.text }
                 if (text.isBlank()) statusText.text = "没有识别到文字，请换一张清晰图片。"
-                else { sourceInput.setText(text); statusText.text = "图片识别完成，请检查文字后点击开始翻译。" }
+                else { sourceInput.setText(text); statusText.text = "图片识别完成，请检查文字后点击开始翻译。"; showPage(R.id.pageText) }
                 latin.close(); chinese.close()
             }.addOnFailureListener { e ->
                 sourceInput.setText(latinResult.text)
@@ -221,8 +288,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         sourceInput.setText(spoken)
         lifecycleScope.launch {
             try {
-                val translated = withContext(Dispatchers.IO) { requestTranslation(spoken, source.code, target.code) }
+                val translated = withContext(Dispatchers.IO) { translateText(spoken, source.code, target.code, "conversation") }
                 outputText.text = translated
+                findViewById<TextView>(R.id.conversationOutput).text = translated
                 statusText.text = "翻译完成。请让对方点击另一种语言按钮继续。"
                 val result = tts?.setLanguage(Locale.forLanguageTag(target.locale))
                 if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED)
