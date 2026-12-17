@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -33,6 +38,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var statusText: TextView
     private lateinit var translateButton: Button
     private var tts: TextToSpeech? = null
+    private var conversationMode = false
+    private var conversationSource = 0
+    private var conversationTarget = 3
 
     private data class Language(val label: String, val code: String, val locale: String)
     private val languages = listOf(
@@ -63,7 +71,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     ) { result ->
         if (result.resultCode == RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) sourceInput.setText(spoken)
+            if (!spoken.isNullOrBlank()) {
+                if (conversationMode) translateConversationTurn(spoken) else sourceInput.setText(spoken)
+            }
         }
     }
 
@@ -90,6 +100,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         findViewById<Button>(R.id.clearButton).setOnClickListener {
             sourceInput.text.clear()
             outputText.text = "翻译结果将在这里显示。"
+        }
+        findViewById<Button>(R.id.cameraButton).setOnClickListener { takePhotoForOcr() }
+        findViewById<Button>(R.id.galleryButton).setOnClickListener { imagePicker.launch("image/*") }
+        findViewById<Button>(R.id.chineseTalkButton).setOnClickListener {
+            conversationMode = true; conversationSource = 0; conversationTarget = 3
+            startConversationSpeech(0)
+        }
+        findViewById<Button>(R.id.portugueseTalkButton).setOnClickListener {
+            conversationMode = true; conversationSource = 3; conversationTarget = 0
+            startConversationSpeech(3)
+        }
+        findViewById<Button>(R.id.stopConversationButton).setOnClickListener {
+            conversationMode = false; statusText.text = "已退出对话翻译模式。"
         }
         tts = TextToSpeech(this, this)
         statusText.text = "轻量联网模式：无需下载大型翻译模型。"
@@ -147,6 +170,65 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_PROMPT, "请开始说话")
         }
         try { speechResult.launch(intent) } catch (_: Exception) { toast("手机没有可用的语音识别服务。") }
+    }
+
+
+    private val cameraResult = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) recognizeImage(InputImage.fromBitmap(bitmap, 0))
+    }
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) try { recognizeImage(InputImage.fromFilePath(this, uri)) }
+        catch (e: Exception) { toast("无法读取图片：" + (e.message ?: "未知错误")) }
+    }
+    private fun takePhotoForOcr() {
+        try { cameraResult.launch(null) } catch (_: Exception) { toast("无法启动相机。") }
+    }
+    private fun recognizeImage(image: InputImage) {
+        statusText.text = "正在识别图片文字…"
+        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val chinese = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+        latin.process(image).addOnSuccessListener { latinResult ->
+            chinese.process(image).addOnSuccessListener { chineseResult ->
+                val text = chineseResult.text.ifBlank { latinResult.text }
+                if (text.isBlank()) statusText.text = "没有识别到文字，请换一张清晰图片。"
+                else { sourceInput.setText(text); statusText.text = "图片识别完成，请检查文字后点击开始翻译。" }
+                latin.close(); chinese.close()
+            }.addOnFailureListener { e ->
+                sourceInput.setText(latinResult.text)
+                statusText.text = if (latinResult.text.isBlank()) "图片识别失败：" + (e.message ?: "") else "已完成基础文字识别。"
+                latin.close(); chinese.close()
+            }
+        }.addOnFailureListener { e ->
+            statusText.text = "图片识别失败：" + (e.message ?: "请重试")
+            latin.close(); chinese.close()
+        }
+    }
+    private fun startConversationSpeech(sourceIndex: Int) {
+        val language = languages[sourceIndex]
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.locale)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.locale)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, if (sourceIndex == 0) "请说中文" else "Fale em português")
+        }
+        statusText.text = if (sourceIndex == 0) "对话模式：请说中文…" else "Modo conversa: fale português…"
+        try { speechResult.launch(intent) } catch (_: Exception) { toast("手机没有可用的语音识别服务。") }
+    }
+    private fun translateConversationTurn(spoken: String) {
+        val source = languages[conversationSource]
+        val target = languages[conversationTarget]
+        statusText.text = "正在翻译对话…"
+        sourceInput.setText(spoken)
+        lifecycleScope.launch {
+            try {
+                val translated = withContext(Dispatchers.IO) { requestTranslation(spoken, source.code, target.code) }
+                outputText.text = translated
+                statusText.text = "翻译完成。请让对方点击另一种语言按钮继续。"
+                val result = tts?.setLanguage(Locale.forLanguageTag(target.locale))
+                if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED)
+                    tts?.speak(translated, TextToSpeech.QUEUE_FLUSH, null, "conversation-turn")
+            } catch (e: Exception) { statusText.text = "对话翻译失败：" + (e.message ?: "请检查网络") }
+        }
     }
 
     private fun speakTranslation() {
