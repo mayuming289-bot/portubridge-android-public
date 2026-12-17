@@ -28,6 +28,18 @@
                 android:layout_height="52dp" android:layout_weight="1" />
         </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="拍照翻译" android:textColor="#14243A"
+            android:textStyle="bold" android:textSize="15sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button android:id="@+id/cameraButton" android:layout_width="0dp"
+                android:layout_height="46dp" android:layout_weight="1"
+                android:text="拍照识别" android:textAllCaps="false" />
+            <Button android:id="@+id/galleryButton" android:layout_width="0dp"
+                android:layout_height="46dp" android:layout_weight="1"
+                android:text="从相册选择" android:textAllCaps="false" />
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:text="输入原文"
             android:textColor="#14243A" android:textStyle="bold" android:textSize="15sp" />
         <EditText android:id="@+id/sourceInput" android:layout_width="match_parent"
@@ -45,6 +57,20 @@
                 android:layout_height="48dp" android:layout_marginStart="8dp"
                 android:layout_weight="1" android:text="开始翻译" android:textAllCaps="false" />
         </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="18dp" android:text="双人对话翻译（中文 ↔ 巴西葡萄牙语）"
+            android:textColor="#14243A" android:textStyle="bold" android:textSize="15sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button android:id="@+id/chineseTalkButton" android:layout_width="0dp"
+                android:layout_height="48dp" android:layout_weight="1"
+                android:text="我说中文" android:textAllCaps="false" />
+            <Button android:id="@+id/portugueseTalkButton" android:layout_width="0dp"
+                android:layout_height="48dp" android:layout_weight="1"
+                android:text="我说葡语" android:textAllCaps="false" />
+        </LinearLayout>
+        <Button android:id="@+id/stopConversationButton" android:layout_width="match_parent"
+            android:layout_height="42dp" android:text="退出对话模式" android:textAllCaps="false" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="18dp" android:text="翻译结果"
             android:textColor="#14243A" android:textStyle="bold" android:textSize="15sp" />
@@ -66,7 +92,7 @@
         </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="轻量说明：不内置大型 AI 模型；联网翻译需要网络。语音识别和朗读由手机系统提供。拍照 OCR 将在后续轻量模块中加入。"
+            android:text="轻量说明：不内置大型 AI 模型；联网翻译需要网络。语音识别和朗读由手机系统提供。拍照识别使用手机相机或相册及本地 OCR；联网翻译需要网络。对话语音识别与播报由手机系统提供。"
             android:textColor="#697A8E" android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
