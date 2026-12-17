@@ -9,8 +9,8 @@ android {
         applicationId = "com.mayuming.portubridge"
         minSdk = 33
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0-lite"
+        versionCode = 3
+        versionName = "2.1.0-lite"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += setOf("arm64-v8a") }
